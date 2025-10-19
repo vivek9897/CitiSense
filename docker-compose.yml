@@ -1,0 +1,86 @@
+services:
+  # Nginx Reverse Proxy (Single Entry Point)
+  nginx:
+    image: nginx:alpine
+    container_name: citisense-nginx
+    ports:
+      - "8080:80"  # Single port for ngrok
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - citisense-network
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: citisense-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-citisense}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-921921}
+      POSTGRES_DB: ${POSTGRES_DB:-traffic_intelligence}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U citisense"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - citisense-network
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: citisense-backend
+    # Remove external port exposure - only accessible via nginx
+    expose:
+      - "8000"
+    environment:
+      DATABASE_URL: postgresql://citisense:921921@postgres:5432/traffic_intelligence
+      POSTGRES_USER: citisense
+      POSTGRES_PASSWORD: 921921
+      POSTGRES_DB: traffic_intelligence
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY}
+      OPENWEATHER_LOCATION: "London,GB"
+      TFL_API_BASE_URL: "https://api.tfl.gov.uk"
+      CHROME_HEADLESS: "true"
+      DEBUG: "false"
+      LOG_LEVEL: "INFO"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend/screenshots:/app/screenshots
+    networks:
+      - citisense-network
+    command: >
+      sh -c "sleep 5 && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: citisense-frontend
+    # Remove external port exposure - only accessible via nginx
+    expose:
+      - "80"
+    depends_on:
+      - backend
+    networks:
+      - citisense-network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  citisense-network:
+    driver: bridge
