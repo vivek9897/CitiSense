@@ -1,6 +1,6 @@
 Prepared formatted markdown content for direct README implementation.
 markdown
-# Traffic Intelligence System - Citisense Assignment
+# Traffic Intelligence System 
 
 Real-time traffic monitoring for London, Colchester, and Manchester with visual analysis and multi-source data integration.
 
